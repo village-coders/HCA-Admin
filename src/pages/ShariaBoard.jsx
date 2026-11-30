@@ -233,6 +233,9 @@ const ShariaBoard = () => {
   const totalPages = Math.ceil(filteredLogsheets.length / itemsPerPage) || 1;
   const paginatedLogsheets = filteredLogsheets.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
+  const REQUIRED_SIGNATURES = 2;
+  const isLogsheetFinalized = (ls) => Boolean(ls?.isFinalized || (ls?.signatures?.length || 0) >= REQUIRED_SIGNATURES);
+
   const hasSigned = (logsheet) => {
     return logsheet.signatures?.some(s => s.user?._id === user?.id || s.user === user?.id);
   };
@@ -361,15 +364,15 @@ const ShariaBoard = () => {
                           ))}
                         </div>
                         <span className="text-xs font-bold text-gray-500 ml-2">
-                          {ls.signatures?.length || 0} signed
+                          {ls.signatures?.length || 0} / {REQUIRED_SIGNATURES} signed
                         </span>
                       </div>
                     </td>
                     <td className="px-6 py-4 text-sm">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase ${
-                        ls.isFinalized ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+                        isLogsheetFinalized(ls) ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
                       }`}>
-                        {ls.isFinalized ? 'Finalized' : 'Pending'}
+                        {isLogsheetFinalized(ls) ? 'Finalized' : 'Pending'}
                       </span>
                     </td>
                     <td className="px-6 py-4">
@@ -563,7 +566,7 @@ const ShariaBoard = () => {
               {/* Signatures Area */}
               <div className="space-y-4">
                 <h3 className="font-bold text-gray-900 border-b pb-2">Digital Endorsements</h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {selectedLogsheet.signatures?.map((sig, i) => (
                     <div key={i} className="bg-white p-4 rounded-xl border border-green-100 shadow-sm flex flex-col items-center text-center">
                       <div className="h-16 flex items-center justify-center mb-3">
@@ -576,7 +579,7 @@ const ShariaBoard = () => {
                   ))}
                   
                   {/* Empty slots or current user sign button */}
-                    {!hasSigned(selectedLogsheet) && !selectedLogsheet.isFinalized && (
+                    {!hasSigned(selectedLogsheet) && !isLogsheetFinalized(selectedLogsheet) && (
                       <div className="bg-gray-50 p-6 rounded-xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center gap-4">
                         {!hasPrivilege("Shari'a Board") ? (
                           <>
@@ -615,13 +618,13 @@ const ShariaBoard = () => {
 
             <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex flex-col md:flex-row justify-between items-center gap-4">
               <div className="flex items-center gap-2">
-                <div className={`w-3 h-3 rounded-full ${selectedLogsheet.isFinalized ? 'bg-green-500' : 'bg-amber-500'}`} />
+                <div className={`w-3 h-3 rounded-full ${isLogsheetFinalized(selectedLogsheet) ? 'bg-green-500' : 'bg-amber-500'}`} />
                 <span className="text-sm font-bold text-gray-600">
-                  {selectedLogsheet.isFinalized ? 'This certificate is formally endorsed' : 'Awaiting remaining board members'}
+                  {isLogsheetFinalized(selectedLogsheet) ? 'This certificate is formally endorsed' : `Awaiting remaining signature (${Math.max(0, REQUIRED_SIGNATURES - (selectedLogsheet.signatures?.length || 0))} needed)`}
                 </span>
               </div>
               <div className="flex gap-2">
-                {!selectedLogsheet.isFinalized && hasPrivilege("Shari'a Board") && !showRejectForm && (
+                {!isLogsheetFinalized(selectedLogsheet) && hasPrivilege("Shari'a Board") && !showRejectForm && (
                   <button 
                     onClick={() => setShowRejectForm(true)}
                     className="px-6 py-2 bg-red-50 border border-red-200 text-red-600 rounded-xl text-sm font-bold hover:bg-red-100 transition-all cursor-pointer"
@@ -629,7 +632,7 @@ const ShariaBoard = () => {
                     Reject Logsheet
                   </button>
                 )}
-                {(selectedLogsheet.isFinalized || (selectedLogsheet.signatures && selectedLogsheet.signatures.length >= 2)) && (
+                {isLogsheetFinalized(selectedLogsheet) && (
                   isAppSuccessful(selectedLogsheet) ? (
                     <div className="px-4 py-2 bg-green-50 border border-green-200 text-green-700 rounded-xl text-xs font-bold flex items-center gap-2">
                       <CheckCircle className="w-4 h-4 text-green-600" />
