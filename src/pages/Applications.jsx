@@ -1281,6 +1281,20 @@ const Applications = () => {
                           </tbody>
                         </table>
                       </div>
+                    ) : (selectedApplication.productList && selectedApplication.productList.length > 0) ? (
+                      <div className="space-y-3">
+                        <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+                          Products listed in application submission (no linked product records found in catalog):
+                        </p>
+                        <ul className="divide-y divide-gray-200 bg-white rounded-lg border border-gray-200">
+                          {selectedApplication.productList.map((prodName, idx) => (
+                            <li key={idx} className="px-4 py-2.5 text-sm font-medium text-gray-800 flex items-center justify-between">
+                              <span>{prodName}</span>
+                              <span className="text-xs text-gray-400">Submitted with application</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     ) : (
                       <p className="text-gray-500 text-sm italic">No products have been submitted for this application yet.</p>
                     )}
