@@ -243,23 +243,39 @@ const Certificates = () => {
     return product?.name || '';
   };
 
-  // Pre-process certificates to only show the latest per branch AND hide if there's an active renewal
+  // Pre-process certificates: keep both Initial and Ad-On certificates per branch, hide retired/Inactive ones, and only hide specific certs under active renewal
   const displayCertificates = (() => {
-    // 1. Find all branches that have an active renewal processing
     const activeRenewals = applications.filter(app => 
       app.category === "Renewal Application" && 
-      !["issued", "rejected", "expired"].includes(app.status?.toLowerCase())
-    ).map(app => String(app.branchId?._id || app.branchId || app.companyId));
+      !["issued", "rejected", "expired", "active", "expiring soon", "certified", "cancelled", "inactive"].includes(app.status?.toLowerCase().trim())
+    );
 
-    // 2. Group certificates by branch and keep the latest
     const latestCertsMap = new Map();
     certificates.forEach(cert => {
-      const key = String(cert.branchId?._id || cert.branchId || getCompanyIdFromCert(cert) || cert._id);
-      
-      // If this branch has an active renewal processing, hide all its old certificates completely
-      if (activeRenewals.includes(key)) {
+      if (cert.status === 'Inactive') return;
+
+      const certId = String(cert._id || '');
+      const certAppId = String(cert.applicationId?._id || cert.applicationId || '');
+      const certBranchKey = String(cert.branchId?._id || cert.branchId || getCompanyIdFromCert(cert) || '');
+
+      const isUnderActiveRenewal = activeRenewals.some(app => {
+        const appRenewedCertId = app.renewedCertificateId ? String(app.renewedCertificateId?._id || app.renewedCertificateId) : '';
+        const appRenewedAppId = app.renewedApplicationId ? String(app.renewedApplicationId?._id || app.renewedApplicationId) : '';
+        const appBranchKey = String(app.branchId?._id || app.branchId || app.companyId || '');
+
+        if (appRenewedCertId && appRenewedCertId === certId) return true;
+        if (appRenewedAppId && certAppId && appRenewedAppId === certAppId) return true;
+        if (!appRenewedCertId && !appRenewedAppId && appBranchKey && appBranchKey === certBranchKey) return true;
+        return false;
+      });
+
+      if (isUnderActiveRenewal) {
         return;
       }
+
+      // Key per application/certificate lineage so Initial & Ad-On certificates on the same branch stay distinct
+      const isAdOn = cert.certificateType?.toLowerCase().includes('ad-on') || cert.remarks?.toLowerCase().includes('ad-on');
+      const key = certAppId || (isAdOn ? `${certBranchKey}_adon_${certId}` : certBranchKey || certId);
 
       const existing = latestCertsMap.get(key);
       if (!existing) {
