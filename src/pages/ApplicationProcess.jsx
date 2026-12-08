@@ -1829,66 +1829,108 @@ export default function ApplicationProcess() {
                         (hasPrivilege('Audit Manager') || hasPrivilege('Auditor')) ? (
                           sub.id === 5 ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                              {processData?.audit?.ncCorrectionFile && (Array.isArray(processData.audit.ncCorrectionFile) ? processData.audit.ncCorrectionFile.length > 0 : !!processData.audit.ncCorrectionFile) ? (
-                                <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', padding: '16px', borderRadius: '8px' }}>
-                                  <p style={{ margin: '0 0 8px 0', fontSize: '13px', color: '#166534', fontWeight: 600 }}>Client submitted corrected actions.</p>
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-                                    {Array.isArray(processData.audit.ncCorrectionFile) ? (
-                                      processData.audit.ncCorrectionFile.map((fileUrl, idx) => (
-                                        <a key={idx} href={resolveUrl(fileUrl)} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#15803d', textDecoration: 'underline', fontWeight: 500 }}>
-                                          <FileText size={16} /> View Corrected Action Doc #{idx + 1}
-                                        </a>
-                                      ))
-                                    ) : (
-                                      <a href={resolveUrl(processData.audit.ncCorrectionFile)} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#15803d', textDecoration: 'underline', fontWeight: 500 }}>
-                                        <FileText size={16} /> View Corrected Action
-                                      </a>
-                                    )}
-                                  </div>
-                                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
-                                    <button
-                                      onClick={() => { setNcRejectReason(''); setNcRejectFiles([]); setNcRejectModal({ open: true }); }}
-                                      disabled={saving}
-                                      style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 16px', borderRadius: '8px', border: '1.5px solid #fca5a5', background: '#fef2f2', color: '#dc2626', fontWeight: 700, fontSize: '13px', cursor: 'pointer', transition: 'all 0.15s' }}
-                                    >
-                                      <XCircle size={15} /> Reject Corrections
-                                    </button>
-                                    <button className="action-btn-primary sm" onClick={() => setConfirmModal({
-                                      open: true,
-                                      title: 'Mark NC as Closed',
-                                      message: 'The client has submitted corrected actions. Are you sure you want to mark the NC as closed?',
-                                      onConfirm: () => { setConfirmModal({ open: false }); submitStep(6, sub.id); }
-                                    })} disabled={saving}>
-                                      {saving ? <Loader2 className="spin" size={14} /> : <CheckCircle size={14} />}
-                                      Mark NC as Closed
-                                    </button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <div style={{ background: '#fffbeb', border: '1px solid #fef3c7', padding: '16px', borderRadius: '8px' }}>
-                                  {processData?.audit?.ncRejectReason && (
-                                    <div style={{ background: '#fef2f2', border: '1px solid #fecaca', padding: '12px', borderRadius: '6px', marginBottom: '12px' }}>
-                                      <p style={{ margin: '0 0 4px 0', fontSize: '13px', color: '#991b1b', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                        <XCircle size={14} /> Corrections were rejected — waiting for client to re-upload.
+                              {(() => {
+                                const hasCorrectionFiles = Boolean(
+                                  Array.isArray(processData?.audit?.ncCorrectionFile)
+                                    ? processData.audit.ncCorrectionFile.filter(Boolean).length > 0
+                                    : processData?.audit?.ncCorrectionFile
+                                );
+                                const isNcAlreadyClosed = Boolean(processData?.audit?.ncClosedAt || auditSubStep >= 5);
+
+                                if (isNcAlreadyClosed) {
+                                  return (
+                                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', padding: '16px', borderRadius: '8px' }}>
+                                      <p style={{ margin: '0 0 6px 0', fontSize: '13px', color: '#166534', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                        <CheckCircle size={15} /> NC Report Closed
                                       </p>
-                                      <p style={{ margin: 0, fontSize: '12px', color: '#b91c1c' }}>Reason given: <em>{processData.audit.ncRejectReason}</em></p>
-                                      {processData.audit.ncRejectFiles && processData.audit.ncRejectFiles.length > 0 && (
-                                        <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                          {processData.audit.ncRejectFiles.map((fUrl, idx) => (
-                                            <a key={idx} href={resolveUrl(fUrl)} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#991b1b', textDecoration: 'underline' }}>
-                                              <FileText size={12} /> View Attached Doc #{idx + 1}
+                                      {processData?.audit?.ncClosedAt && (
+                                        <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#15803d' }}>
+                                          Closed on {new Date(processData.audit.ncClosedAt).toLocaleString()}
+                                        </p>
+                                      )}
+                                      {hasCorrectionFiles && (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                          {Array.isArray(processData.audit.ncCorrectionFile) ? (
+                                            processData.audit.ncCorrectionFile.filter(Boolean).map((fileUrl, idx) => (
+                                              <a key={idx} href={resolveUrl(fileUrl)} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#15803d', textDecoration: 'underline', fontWeight: 500 }}>
+                                                <FileText size={16} /> View Corrected Action Doc #{idx + 1}
+                                              </a>
+                                            ))
+                                          ) : (
+                                            <a href={resolveUrl(processData.audit.ncCorrectionFile)} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#15803d', textDecoration: 'underline', fontWeight: 500 }}>
+                                              <FileText size={16} /> View Corrected Action
                                             </a>
-                                          ))}
+                                          )}
                                         </div>
                                       )}
                                     </div>
-                                  )}
-                                  <p style={{ margin: '0 0 8px 0', fontSize: '13px', color: '#92400e', fontWeight: 600 }}>Waiting for client to submit NC correction...</p>
-                                  {processData?.audit?.ncReminderSentAt && (
-                                    <p style={{ margin: '0 0 12px 0', fontSize: '12px', color: '#b45309' }}>Last reminder sent: {new Date(processData.audit.ncReminderSentAt).toLocaleString()}</p>
-                                  )}
-                                  <div style={{ display: 'flex', gap: '12px' }}>
-                                    {!(Array.isArray(processData?.audit?.ncCorrectionFile) ? processData.audit.ncCorrectionFile.length > 0 : !!processData?.audit?.ncCorrectionFile) && (
+                                  );
+                                }
+
+                                if (hasCorrectionFiles) {
+                                  return (
+                                    <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', padding: '16px', borderRadius: '8px' }}>
+                                      <p style={{ margin: '0 0 8px 0', fontSize: '13px', color: '#166534', fontWeight: 600 }}>Client submitted corrected actions.</p>
+                                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+                                        {Array.isArray(processData.audit.ncCorrectionFile) ? (
+                                          processData.audit.ncCorrectionFile.filter(Boolean).map((fileUrl, idx) => (
+                                            <a key={idx} href={resolveUrl(fileUrl)} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#15803d', textDecoration: 'underline', fontWeight: 500 }}>
+                                              <FileText size={16} /> View Corrected Action Doc #{idx + 1}
+                                            </a>
+                                          ))
+                                        ) : (
+                                          <a href={resolveUrl(processData.audit.ncCorrectionFile)} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#15803d', textDecoration: 'underline', fontWeight: 500 }}>
+                                            <FileText size={16} /> View Corrected Action
+                                          </a>
+                                        )}
+                                      </div>
+                                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
+                                        <button
+                                          onClick={() => { setNcRejectReason(''); setNcRejectFiles([]); setNcRejectModal({ open: true }); }}
+                                          disabled={saving}
+                                          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 16px', borderRadius: '8px', border: '1.5px solid #fca5a5', background: '#fef2f2', color: '#dc2626', fontWeight: 700, fontSize: '13px', cursor: 'pointer', transition: 'all 0.15s' }}
+                                        >
+                                          <XCircle size={15} /> Reject Corrections
+                                        </button>
+                                        <button className="action-btn-primary sm" onClick={() => setConfirmModal({
+                                          open: true,
+                                          title: 'Mark NC as Closed',
+                                          message: 'The client has submitted corrected actions. Are you sure you want to mark the NC as closed?',
+                                          onConfirm: () => { setConfirmModal({ open: false }); submitStep(6, sub.id); }
+                                        })} disabled={saving}>
+                                          {saving ? <Loader2 className="spin" size={14} /> : <CheckCircle size={14} />}
+                                          Mark NC as Closed
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                }
+
+                                return (
+                                  <div style={{ background: '#fffbeb', border: '1px solid #fef3c7', padding: '16px', borderRadius: '8px' }}>
+                                    {processData?.audit?.ncRejectReason && (
+                                      <div style={{ background: '#fef2f2', border: '1px solid #fecaca', padding: '12px', borderRadius: '6px', marginBottom: '12px' }}>
+                                        <p style={{ margin: '0 0 4px 0', fontSize: '13px', color: '#991b1b', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                          <XCircle size={14} /> Corrections were rejected — waiting for client to re-upload.
+                                        </p>
+                                        <p style={{ margin: 0, fontSize: '12px', color: '#b91c1c' }}>Reason given: <em>{processData.audit.ncRejectReason}</em></p>
+                                        {processData.audit.ncRejectFiles && processData.audit.ncRejectFiles.length > 0 && (
+                                          <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                            {processData.audit.ncRejectFiles.map((fUrl, idx) => (
+                                              <a key={idx} href={resolveUrl(fUrl)} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#991b1b', textDecoration: 'underline' }}>
+                                                <FileText size={12} /> View Attached Doc #{idx + 1}
+                                              </a>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                    <p style={{ margin: '0 0 6px 0', fontSize: '13px', color: '#92400e', fontWeight: 600 }}>Waiting for client to submit CAPA / NC correction...</p>
+                                    <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#b45309' }}>NC cannot be closed until the client uploads a CAPA / NC correction document.</p>
+                                    {processData?.audit?.ncReminderSentAt && (
+                                      <p style={{ margin: '0 0 12px 0', fontSize: '12px', color: '#b45309' }}>Last reminder sent: {new Date(processData.audit.ncReminderSentAt).toLocaleString()}</p>
+                                    )}
+                                    <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
                                       <button className="action-btn-secondary sm" onClick={() => setConfirmModal({
                                         open: true,
                                         title: 'Send NC Correction Reminder',
@@ -1898,19 +1940,19 @@ export default function ApplicationProcess() {
                                         {saving ? <Loader2 className="spin" size={14} /> : <Bell size={14} />}
                                         Remind Client
                                       </button>
-                                    )}
-                                    <button className="action-btn-primary sm" onClick={() => setConfirmModal({
-                                      open: true,
-                                      title: 'Mark NC as Closed',
-                                      message: 'Are you sure you want to mark the NC as closed? This action cannot be undone.',
-                                      onConfirm: () => { setConfirmModal({ open: false }); submitStep(6, sub.id); }
-                                    })} disabled={saving}>
-                                      {saving ? <Loader2 className="spin" size={14} /> : <CheckCircle size={14} />}
-                                      Mark NC as Closed Anyway
-                                    </button>
+                                      <button
+                                        className="action-btn-primary sm"
+                                        disabled
+                                        title="NC cannot be closed until the client uploads their CAPA / NC correction document"
+                                        style={{ opacity: 0.55, cursor: 'not-allowed' }}
+                                      >
+                                        <Lock size={14} />
+                                        Mark NC as Closed (Requires CAPA)
+                                      </button>
+                                    </div>
                                   </div>
-                                </div>
-                              )}
+                                );
+                              })()}
                             </div>
                           ) : (
                             <button className="action-btn-primary sm" onClick={() => setConfirmModal({
