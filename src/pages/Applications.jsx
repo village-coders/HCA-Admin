@@ -35,8 +35,10 @@ import {
   CheckSquare,
   Trash2,
   Activity,
-  X
+  X,
+  Edit3
 } from 'lucide-react';
+import { RequestEditModal, AdminEditApplicationModal } from '../components/ApplicationEditRequestModals';
 import { useAll } from '../hooks/useAll';
 import { PRODUCT_CATEGORIES } from '../constants/productCategories';
 import { useAuth } from '../hooks/useAuth';
@@ -76,6 +78,33 @@ const Applications = () => {
   const [companySuggestions, setCompanySuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const companySearchRef = useRef(null);
+  const [editRequestModalApp, setEditRequestModalApp] = useState(null);
+  const [adminEditModalApp, setAdminEditModalApp] = useState(null);
+  const [adminEditModalProducts, setAdminEditModalProducts] = useState([]);
+
+  const openAdminEditModal = async (app) => {
+    const appId = app._id || app.id;
+    try {
+      const token = JSON.parse(localStorage.getItem('accessToken'));
+      const [freshApp, prodRes] = await Promise.all([
+        getApplicationById(appId),
+        fetch(`${import.meta.env.VITE_BASE_URL}/products/admin-all?applicationId=${appId}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }).then(r => r.json()).catch(() => ({ products: [] }))
+      ]);
+      const targetApp = freshApp || app;
+      if (targetApp?.editRequest?.status !== 'approved') {
+        toast.error('Client approval is required before editing this application.');
+        fetchApplications();
+        return;
+      }
+      setAdminEditModalProducts(prodRes.products || []);
+      setAdminEditModalApp(targetApp);
+    } catch (error) {
+      console.error('Failed to open admin edit modal:', error);
+      toast.error('Failed to load application details for editing.');
+    }
+  };
 
   // Close suggestions when clicking outside
   useEffect(() => {
@@ -785,6 +814,16 @@ const Applications = () => {
                 <StatusIcon className="w-4 h-4 mr-1" />
                 {selectedApplication.status?.charAt(0).toUpperCase() + selectedApplication.status?.slice(1) || 'Unknown'}
               </span>
+              {selectedApplication.editRequest?.status === 'pending' && (
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+                  Edit Pending
+                </span>
+              )}
+              {selectedApplication.editRequest?.status === 'approved' && (
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
+                  Edit Approved
+                </span>
+              )}
               <button
                 onClick={closeModal}
                 className="p-2 hover:bg-gray-100 rounded-lg transition-colors duration-200"
@@ -819,6 +858,46 @@ const Applications = () => {
           {/* Modal Content */}
           <div className="overflow-y-auto max-h-[calc(90vh-180px)]">
             <div className="p-6">
+              {selectedApplication.editRequest?.status && selectedApplication.editRequest.status !== 'none' && selectedApplication.editRequest.status !== 'completed' && (
+                <div className={`mb-5 rounded-lg p-4 border ${
+                  selectedApplication.editRequest.status === 'approved'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : selectedApplication.editRequest.status === 'rejected'
+                    ? 'bg-red-50 border-red-200 text-red-900'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                }`}>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="text-sm">
+                      <p className="font-semibold">
+                        {selectedApplication.editRequest.status === 'approved'
+                          ? 'Client approved your edit request'
+                          : selectedApplication.editRequest.status === 'rejected'
+                          ? 'Client rejected the previous edit request'
+                          : 'Edit request pending client approval'}
+                      </p>
+                      {selectedApplication.editRequest.details && (
+                        <p className="text-xs mt-1 whitespace-pre-wrap">
+                          <strong>Requested details:</strong> {selectedApplication.editRequest.details}
+                        </p>
+                      )}
+                      {selectedApplication.editRequest.status === 'rejected' && selectedApplication.editRequest.rejectionReason && (
+                        <p className="text-xs mt-1">
+                          <strong>Client reason:</strong> {selectedApplication.editRequest.rejectionReason}
+                        </p>
+                      )}
+                    </div>
+                    {selectedApplication.editRequest.status === 'approved' && (
+                      <button
+                        type="button"
+                        onClick={() => openAdminEditModal(selectedApplication)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#00853b] text-white hover:bg-green-700 text-xs font-semibold shrink-0"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> Edit Application
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
               {/* Overview Tab */}
               {activeDetailTab === 'overview' && (
                 <div className="space-y-6">
@@ -1609,7 +1688,7 @@ const Applications = () => {
           </div>
 
           {/* Modal Footer */}
-          <div className="border-t border-gray-200 px-6 py-2 bg-gray-50">
+          <div className="border-t border-gray-200 px-6 py-3 bg-gray-50">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-3">
                 <button
@@ -1618,6 +1697,33 @@ const Applications = () => {
                 >
                   Close
                 </button>
+              </div>
+              <div className="flex items-center space-x-3">
+                {selectedApplication.editRequest?.status === 'approved' ? (
+                  <button
+                    type="button"
+                    onClick={() => openAdminEditModal(selectedApplication)}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-[#00853b] text-white hover:bg-green-700 rounded-lg text-sm font-semibold transition-colors"
+                  >
+                    <Edit3 className="w-4 h-4" /> Edit Application
+                  </button>
+                ) : selectedApplication.editRequest?.status === 'pending' ? (
+                  <button
+                    type="button"
+                    onClick={() => setEditRequestModalApp(selectedApplication)}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-amber-100 text-amber-800 hover:bg-amber-200 rounded-lg text-sm font-semibold transition-colors"
+                  >
+                    <Clock className="w-4 h-4" /> Edit Request Pending
+                  </button>
+                ) : selectedApplication.status !== 'Rejected' ? (
+                  <button
+                    type="button"
+                    onClick={() => setEditRequestModalApp(selectedApplication)}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 text-white hover:bg-amber-700 rounded-lg text-sm font-semibold transition-colors"
+                  >
+                    <Edit3 className="w-4 h-4" /> Request Edit
+                  </button>
+                ) : null}
               </div>
             </div>
           </div>
@@ -1937,6 +2043,16 @@ const Applications = () => {
                             <StatusIcon className="w-3 h-3 mr-1" />
                             {app.status?.charAt(0).toUpperCase() + app.status?.slice(1) || 'Unknown'}
                           </span>
+                          {app.editRequest?.status === 'pending' && (
+                            <span className="mt-1 inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-100 text-amber-800">
+                              Edit Pending
+                            </span>
+                          )}
+                          {app.editRequest?.status === 'approved' && (
+                            <span className="mt-1 inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-full bg-green-100 text-green-800">
+                              Edit Approved
+                            </span>
+                          )}
                         </td>
                         <td className="p-4 text-sm text-gray-500">
                           {formatDate(app.createdAt || app.submissionDate || app.date)}
@@ -1953,7 +2069,26 @@ const Applications = () => {
                                 label: 'View Details',
                                 icon: Eye,
                                 onClick: () => handleViewDetails(appId)
-                              }
+                              },
+                              app.editRequest?.status === 'approved'
+                                ? {
+                                    label: 'Edit Application',
+                                    icon: Edit3,
+                                    onClick: () => openAdminEditModal(app)
+                                  }
+                                : app.editRequest?.status === 'pending'
+                                ? {
+                                    label: 'Edit Request Pending',
+                                    icon: Clock,
+                                    onClick: () => setEditRequestModalApp(app)
+                                  }
+                                : app.status !== 'Rejected'
+                                ? {
+                                    label: 'Request Edit',
+                                    icon: Edit3,
+                                    onClick: () => setEditRequestModalApp(app)
+                                  }
+                                : null
                             ].filter(Boolean)}
                           />
                         </td>
@@ -2019,6 +2154,34 @@ const Applications = () => {
 
       {/* View Application Modal */}
       {isViewModalOpen && <ViewApplicationModal />}
+
+      <RequestEditModal
+        isOpen={Boolean(editRequestModalApp)}
+        application={editRequestModalApp}
+        onClose={() => setEditRequestModalApp(null)}
+        onSuccess={(updatedApp) => {
+          fetchApplications();
+          if (selectedApplication && (selectedApplication._id === updatedApp?._id || selectedApplication.id === updatedApp?._id)) {
+            setSelectedApplication(updatedApp);
+          }
+        }}
+      />
+
+      <AdminEditApplicationModal
+        isOpen={Boolean(adminEditModalApp)}
+        application={adminEditModalApp}
+        initialProducts={adminEditModalProducts}
+        onClose={() => {
+          setAdminEditModalApp(null);
+          setAdminEditModalProducts([]);
+        }}
+        onSuccess={async (updatedApp) => {
+          await fetchApplications();
+          if (selectedApplication && (selectedApplication._id === updatedApp?._id || selectedApplication.id === updatedApp?._id)) {
+            handleViewDetails(updatedApp._id);
+          }
+        }}
+      />
     </div>
   );
 };

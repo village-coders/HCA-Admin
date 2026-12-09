@@ -235,7 +235,7 @@ const AllProvider = ({ children }) => {
       });
 
       setApplications(prev => prev.map(app => 
-        app.id === id ? res.data : app
+        (app._id === id || app.id === id) ? res.data : app
       ));
       toast.success("Application updated successfully!");
       return { success: true, data: res.data };

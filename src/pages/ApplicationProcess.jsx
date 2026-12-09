@@ -5,8 +5,9 @@ import { toast } from 'sonner';
 import {
   ArrowLeft, CheckCircle, Circle, ChevronDown, ChevronUp,
   Upload, Calendar, Loader2, FileText, Award, XCircle, Download,
-  AlertCircle, Lock, Bell, FileCheck, X
+  AlertCircle, Lock, Bell, FileCheck, X, Edit3, Clock
 } from 'lucide-react';
+import { RequestEditModal, AdminEditApplicationModal } from '../components/ApplicationEditRequestModals';
 import './ApplicationProcess.css';
 import { useAuth } from '../hooks/useAuth';
 
@@ -264,6 +265,8 @@ export default function ApplicationProcess() {
   const [appInvoice, setAppInvoice] = useState(null);
   const [appProducts, setAppProducts] = useState([]);
   const [appCertificate, setAppCertificate] = useState(null);
+  const [showRequestEditModal, setShowRequestEditModal] = useState(false);
+  const [showAdminEditModal, setShowAdminEditModal] = useState(false);
 
   const getToken = () => JSON.parse(localStorage.getItem('accessToken'));
 
@@ -2478,8 +2481,35 @@ export default function ApplicationProcess() {
           <h1>Application Processing</h1>
           <p>#{application?.applicationNumber} — {application?.company?.companyName}</p>
         </div>
-        <div className="header-badge" style={{ backgroundColor: getStatusColor(application?.status) + '20', color: getStatusColor(application?.status), border: `1px solid ${getStatusColor(application?.status)}40` }}>
-          {application?.status}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="header-badge" style={{ backgroundColor: getStatusColor(application?.status) + '20', color: getStatusColor(application?.status), border: `1px solid ${getStatusColor(application?.status)}40` }}>
+            {application?.status}
+          </div>
+          {application?.editRequest?.status === 'approved' ? (
+            <button
+              type="button"
+              onClick={() => setShowAdminEditModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#00853b] text-white hover:bg-green-700 text-xs font-semibold cursor-pointer"
+            >
+              <Edit3 size={14} /> Edit Application
+            </button>
+          ) : application?.editRequest?.status === 'pending' ? (
+            <button
+              type="button"
+              onClick={() => setShowRequestEditModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs font-semibold cursor-pointer"
+            >
+              <Clock size={14} /> Edit Request Pending
+            </button>
+          ) : application?.status !== 'Rejected' ? (
+            <button
+              type="button"
+              onClick={() => setShowRequestEditModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-600 text-white hover:bg-amber-700 text-xs font-semibold cursor-pointer"
+            >
+              <Edit3 size={14} /> Request Edit
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -2969,6 +2999,21 @@ export default function ApplicationProcess() {
           </div>
         </div>
       )}
+
+      <RequestEditModal
+        isOpen={showRequestEditModal}
+        application={application}
+        onClose={() => setShowRequestEditModal(false)}
+        onSuccess={() => fetchApplication()}
+      />
+
+      <AdminEditApplicationModal
+        isOpen={showAdminEditModal}
+        application={application}
+        initialProducts={appProducts}
+        onClose={() => setShowAdminEditModal(false)}
+        onSuccess={() => fetchApplication()}
+      />
     </div>
   );
 }
