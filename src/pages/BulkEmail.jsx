@@ -1,8 +1,31 @@
 import { useEffect, useState } from 'react';
-import { Search, Mail, Filter, Send, RefreshCw, AlertCircle, CheckCircle, Users, XCircle, Lock } from 'lucide-react';
+import { Search, Mail, Filter, Send, RefreshCw, AlertCircle, CheckCircle, Users, XCircle, Lock, Plus, X, FlaskConical } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../hooks/useAuth';
 import { toast } from 'sonner';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const parseCustomEmails = (rawInput) => {
+  const tokens = String(rawInput || '')
+    .split(/[\s,;]+/)
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+
+  const valid = [];
+  const invalid = [];
+  const seen = new Set();
+
+  for (const email of tokens) {
+    if (!EMAIL_REGEX.test(email)) {
+      invalid.push(email);
+    } else if (!seen.has(email)) {
+      seen.add(email);
+      valid.push(email);
+    }
+  }
+  return { valid, invalid };
+};
 
 const BulkEmail = () => {
   const { user } = useAuth();
@@ -18,6 +41,10 @@ const BulkEmail = () => {
   const [admins, setAdmins] = useState([]);
   const [showAdmins, setShowAdmins] = useState(false);
   const [selectedEmails, setSelectedEmails] = useState([]);
+  const [customEmailInput, setCustomEmailInput] = useState('');
+  const [customEmails, setCustomEmails] = useState([]);
+  const [testEmail, setTestEmail] = useState('');
+  const [isSendingTest, setIsSendingTest] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
@@ -90,10 +117,102 @@ const BulkEmail = () => {
     }
   };
 
+  const handleAddCustomEmail = () => {
+    if (!customEmailInput.trim()) return;
+    const { valid, invalid } = parseCustomEmails(customEmailInput);
+
+    if (invalid.length > 0) {
+      toast.error(`Invalid email address${invalid.length > 1 ? 'es' : ''}: ${invalid.join(', ')}`);
+      return;
+    }
+
+    if (valid.length === 0) return;
+
+    const existingLower = new Set(customEmails.map(e => e.toLowerCase()));
+    const newlyAdded = valid.filter(e => !existingLower.has(e));
+
+    if (newlyAdded.length > 0) {
+      setCustomEmails(prev => [...prev, ...newlyAdded]);
+    }
+    setSelectedEmails(prev => {
+      const selectedLower = new Set(prev.map(e => e.toLowerCase()));
+      const additions = valid.filter(e => !selectedLower.has(e));
+      return additions.length > 0 ? [...prev, ...additions] : prev;
+    });
+
+    setCustomEmailInput('');
+    if (newlyAdded.length === 0) {
+      toast.info('Email address is already in the custom recipient list.');
+    }
+  };
+
+  const handleRemoveCustomEmail = (emailToRemove) => {
+    const lowerTarget = emailToRemove.toLowerCase();
+    setCustomEmails(prev => prev.filter(e => e.toLowerCase() !== lowerTarget));
+    setSelectedEmails(prev => prev.filter(e => e.toLowerCase() !== lowerTarget));
+  };
+
+  const handleSendTestEmail = async () => {
+    if (!hasPrivilege('Application Officer') && !hasPrivilege('Certificate Officer')) {
+      toast.error('You do not have permission to send bulk emails');
+      return;
+    }
+
+    const trimmedTestEmail = testEmail.trim().toLowerCase();
+    if (!trimmedTestEmail || !EMAIL_REGEX.test(trimmedTestEmail)) {
+      toast.error('Please enter a valid test email address.');
+      return;
+    }
+
+    if (!subject.trim() || !content.trim()) {
+      toast.error('Please enter both Subject Line and Message Body before sending a test email.');
+      return;
+    }
+
+    setIsSendingTest(true);
+    setMessage({ type: '', text: '' });
+    const token = getToken();
+    try {
+      await axios.post(`${baseUrl}/users/bulk-email`, {
+        emails: [trimmedTestEmail],
+        subject,
+        content
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast.success(`Test email sent to ${trimmedTestEmail}`);
+      setMessage({ type: 'success', text: `Test email successfully sent to ${trimmedTestEmail}` });
+    } catch (error) {
+      console.error('Error sending test email:', error);
+      const errMsg = error.response?.data?.message || 'Failed to send test email';
+      toast.error(errMsg);
+      setMessage({ type: 'error', text: errMsg });
+    } finally {
+      setIsSendingTest(false);
+    }
+  };
+
   const handleSendEmail = async (e) => {
     e.preventDefault();
-    if (selectedEmails.length === 0) {
-      setMessage({ type: 'error', text: 'Please select at least one recipient' });
+
+    let finalEmails = [...selectedEmails];
+    if (customEmailInput.trim()) {
+      const { valid, invalid } = parseCustomEmails(customEmailInput);
+      if (invalid.length > 0) {
+        setMessage({ type: 'error', text: `Invalid custom email address: ${invalid.join(', ')}` });
+        toast.error(`Invalid email address: ${invalid.join(', ')}`);
+        return;
+      }
+      if (valid.length > 0) {
+        const existingLower = new Set(finalEmails.map(item => item.toLowerCase()));
+        valid.forEach(item => {
+          if (!existingLower.has(item)) finalEmails.push(item);
+        });
+      }
+    }
+
+    if (finalEmails.length === 0) {
+      setMessage({ type: 'error', text: 'Please select or enter at least one recipient email' });
       return;
     }
     if (!subject || !content) {
@@ -106,15 +225,18 @@ const BulkEmail = () => {
     const token = getToken();
     try {
       await axios.post(`${baseUrl}/users/bulk-email`, {
-        emails: selectedEmails,
+        emails: finalEmails,
         subject,
         content
       }, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setMessage({ type: 'success', text: `Email successfully sent to ${selectedEmails.length} recipients` });
+      setMessage({ type: 'success', text: `Email successfully sent to ${finalEmails.length} recipient${finalEmails.length === 1 ? '' : 's'}` });
       setSubject('');
       setContent('');
+      setCustomEmailInput('');
+      setCustomEmails([]);
+      setSelectedEmails([]);
     } catch (error) {
       console.error('Error sending bulk email:', error);
       setMessage({ type: 'error', text: error.response?.data?.message || 'Failed to send bulk email' });
@@ -195,7 +317,10 @@ const BulkEmail = () => {
                     {selectedEmails.length > 0 && (
                       <button
                         type="button"
-                        onClick={() => setSelectedEmails([])}
+                        onClick={() => {
+                          setSelectedEmails([]);
+                          setCustomEmails([]);
+                        }}
                         className="text-xs text-red-600 hover:text-red-700 underline font-medium cursor-pointer"
                       >
                         Clear All
@@ -244,6 +369,62 @@ const BulkEmail = () => {
                     <p className="text-center py-8 text-sm text-gray-500">No clients found matching filters</p>
                   )}
                 </div>
+              </div>
+
+              {/* Custom Recipients Section */}
+              <div className="pt-4 border-t border-gray-100 mt-4">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-sm font-medium text-gray-700">
+                    Add Custom Email(s)
+                  </label>
+                  {customEmails.length > 0 && (
+                    <span className="text-xs font-semibold text-[#00853b]">
+                      {customEmails.length} added
+                    </span>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="name@example.com (comma-separated for multiple)"
+                    value={customEmailInput}
+                    onChange={(e) => setCustomEmailInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomEmail();
+                      }
+                    }}
+                    className="flex-1 min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#00853b] focus:ring-1 focus:ring-[#00853b] outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomEmail}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-[#00853b] text-white text-sm font-medium hover:bg-green-700 shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" /> Add
+                  </button>
+                </div>
+                {customEmails.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-2.5 max-h-28 overflow-y-auto">
+                    {customEmails.map((email) => (
+                      <span
+                        key={email}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#00853b]/10 text-[#00853b] border border-[#00853b]/20 text-xs font-medium"
+                      >
+                        <span className="truncate max-w-[190px]">{email}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCustomEmail(email)}
+                          className="hover:text-red-600 cursor-pointer"
+                          title="Remove recipient"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Admins Section */}
@@ -345,13 +526,65 @@ const BulkEmail = () => {
               </div>
             </div>
 
+            {/* Send Test Email Bar */}
+            <div className="px-6 py-4 bg-amber-50/70 border-t border-amber-100">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-amber-900 shrink-0">
+                  <FlaskConical className="w-4 h-4 text-amber-700" />
+                  <span>Send Test Email:</span>
+                </div>
+                <div className="flex flex-1 gap-2 min-w-0">
+                  <input
+                    type="email"
+                    placeholder="Enter test email address..."
+                    value={testEmail}
+                    onChange={(e) => setTestEmail(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSendTestEmail();
+                      }
+                    }}
+                    className="flex-1 min-w-0 rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm focus:border-[#00853b] focus:ring-1 focus:ring-[#00853b] outline-none"
+                  />
+                  {user?.email && testEmail !== user.email && (
+                    <button
+                      type="button"
+                      onClick={() => setTestEmail(user.email)}
+                      className="px-2.5 py-2 rounded-lg border border-amber-200 bg-white text-xs font-medium text-amber-800 hover:bg-amber-100/60 shrink-0 cursor-pointer"
+                    >
+                      Use my email
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSendTestEmail}
+                    disabled={isSendingTest || isSending}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 text-white hover:bg-amber-700 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed shrink-0 cursor-pointer"
+                  >
+                    {isSendingTest ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        Sending...
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-3.5 h-3.5" />
+                        Send Test
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <div className="p-6 bg-gray-50 border-t border-gray-100 flex items-center justify-between">
               <div className="text-sm text-gray-600">
                 Sending to <span className="font-bold text-gray-900">{selectedEmails.length}</span> recipients
               </div>
               <button
                 type="submit"
-                disabled={isSending || selectedEmails.length === 0}
+                disabled={isSending || (selectedEmails.length === 0 && !customEmailInput.trim())}
                 onClick={(e) => {
                   if (!hasPrivilege('Application Officer') && !hasPrivilege('Certificate Officer')) {
                     e.preventDefault();
