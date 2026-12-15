@@ -340,7 +340,7 @@ const BulkEmail = () => {
                   onChange={(e) => setContent(e.target.value)}
                 />
                 <p className="mt-2 text-[11px] text-gray-500 italic">
-                  Note: This email will be sent from support@halalcert.com.ng on behalf of the HDI Team.
+                  Note: This email will be sent from support@halalcert.com.ng on behalf of the HDI Team. Links starting with https:// or www. (or [Label](https://...)) are automatically converted into clickable links.
                 </p>
               </div>
             </div>
